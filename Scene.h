@@ -1,24 +1,24 @@
 #pragma once
-
 #include <vector>
-
 #include <SFML/System/Vector2.hpp>
-
 #include "Geometry.h"
 
-namespace rt {
-
-struct CircleObject {
+namespace rt
+{
+struct CircleObject
+{
     sf::Vector2f center{0.0f, 0.0f};
     float radius = 0.0f;
 };
 
-struct SegmentWall {
+struct SegmentWall
+{
     sf::Vector2f p1{0.0f, 0.0f};
     sf::Vector2f p2{0.0f, 0.0f};
 };
 
-class Scene {
+class Scene
+{
 public:
     Scene() = default;
 
@@ -36,5 +36,4 @@ private:
     std::vector<CircleObject> circles_;
     std::vector<SegmentWall> walls_;
 };
-
 }  // namespace rt

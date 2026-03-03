@@ -1,22 +1,21 @@
 #pragma once
-
 #include <cstddef>
 #include <vector>
-
 #include <SFML/System/Vector2.hpp>
-
 #include "Geometry.h"
 #include "Scene.h"
 
-namespace rt {
-
-enum class ComputeMode {
+namespace rt
+{
+enum class ComputeMode
+{
     SingleThread = 1,
     StdThread = 2,
     OpenMP = 3
 };
 
-class RayTracer {
+class RayTracer
+{
 public:
     RayTracer() = default;
 
@@ -39,5 +38,4 @@ private:
     std::size_t numRays_ = 10800;
     std::vector<HitResult> results_;
 };
-
 }  // namespace rt
