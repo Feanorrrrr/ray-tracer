@@ -1,5 +1,7 @@
 #include "RayTracer.h"
 
+#include <cmath>
+
 namespace rt
 {
 void RayTracer::setMode(ComputeMode mode)
@@ -37,9 +39,31 @@ const std::vector<HitResult>& RayTracer::castRays(
     const sf::Vector2f& lightPos
 )
 {
-    (void)scene;
-    (void)lightPos;
-    results_.clear();
+    if (mode_ != ComputeMode::SingleThread)
+    {
+        // TODO: add std::thread and OpenMP implementations.
+        results_.clear();
+        return results_;
+    }
+
+    results_.resize(numRays_);
+    if (numRays_ == 0)
+    {
+        return results_;
+    }
+
+    constexpr float twoPi = 6.2831853071795864769f;
+    const float numRaysFloat = static_cast<float>(numRays_);
+
+    for (std::size_t i = 0; i < numRays_; ++i)
+    {
+        const float angle = twoPi * static_cast<float>(i) / numRaysFloat;
+        const sf::Vector2f direction(std::cos(angle), std::sin(angle));
+        const Ray ray{lightPos, direction};
+        results_[i] = scene.closestIntersection(ray);
+    }
+
     return results_;
 }
-} 
+
+}  // namespace rt
