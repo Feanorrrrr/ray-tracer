@@ -1,5 +1,4 @@
 #include "RayTracer.h"
-
 #include <cmath>
 
 namespace rt
@@ -41,7 +40,6 @@ const std::vector<HitResult>& RayTracer::castRays(
 {
     if (mode_ != ComputeMode::SingleThread)
     {
-        // TODO: add std::thread and OpenMP implementations.
         results_.clear();
         return results_;
     }
@@ -65,5 +63,5 @@ const std::vector<HitResult>& RayTracer::castRays(
 
     return results_;
 }
-
 }  // namespace rt
+

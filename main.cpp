@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -63,6 +64,18 @@ sf::Color blendHalf(const sf::Color& leftColor, const sf::Color& rightColor)
         static_cast<std::uint8_t>((static_cast<int>(leftColor.b) + static_cast<int>(rightColor.b)) / 2),
         255
     );
+}
+
+std::uint8_t alphaFromDistance(float distance, float decayFactor)
+{
+    const float alpha = 255.0f * std::exp(-decayFactor * distance);
+    const float clampedAlpha = std::clamp(alpha, 0.0f, 255.0f);
+    return static_cast<std::uint8_t>(clampedAlpha);
+}
+
+sf::Color colorWithAlpha(const sf::Color& color, std::uint8_t alpha)
+{
+    return sf::Color(color.r, color.g, color.b, alpha);
 }
 
 sf::Color objectColorFromHit
@@ -156,6 +169,9 @@ int main()
     constexpr int maxReflections = 2;
     constexpr float rayOffset = 0.1f;
     constexpr float twoPi = 6.2831853071795864769f;
+    constexpr float lineThickness = 5.0f;
+    constexpr float alphaDecayFactor = 0.0060f;
+    constexpr float reflectionAlphaFactor = 0.7f;
 
     while (window.isOpen())
     {
@@ -179,7 +195,7 @@ int main()
         lightPosition = window.mapPixelToCoords(mousePixel);
 
         const std::vector<rt::HitResult>& primaryHits = rayTracer.castRays(scene, lightPosition);
-        sf::VertexArray rayVertices(sf::PrimitiveType::Lines);
+        std::vector<sf::RectangleShape> raySegments;
 
         const std::size_t rayCount = rayTracer.numRays();
         const float rayCountFloat = static_cast<float>(rayCount);
@@ -189,6 +205,7 @@ int main()
             sf::Vector2f currentDirection(std::cos(angle), std::sin(angle));
             sf::Vector2f currentOrigin = lightPosition;
             sf::Color currentColor = White;
+            float cumulativeDistance = 0.0f;
 
             rt::HitResult hit = primaryHits[i];
             for (int bounceIndex = 0; bounceIndex <= maxReflections; ++bounceIndex)
@@ -208,8 +225,36 @@ int main()
                     currentColor = blendHalf(currentColor, objectColor);
                 }
 
-                rayVertices.append(sf::Vertex{currentOrigin, currentColor});
-                rayVertices.append(sf::Vertex{hit.point, currentColor});
+                const float segmentDistance = length(sub(hit.point, currentOrigin));
+                const std::uint8_t startAlpha = alphaFromDistance(cumulativeDistance, alphaDecayFactor);
+                const std::uint8_t endAlpha = alphaFromDistance(cumulativeDistance + segmentDistance, alphaDecayFactor);
+                const std::uint8_t averageAlpha = static_cast<std::uint8_t>(
+                    (static_cast<int>(startAlpha) + static_cast<int>(endAlpha)) / 2
+                );
+                const float bounceAlphaScale = std::pow(reflectionAlphaFactor, static_cast<float>(bounceIndex));
+                const std::uint8_t reflectedAlpha = static_cast<std::uint8_t>(
+                    std::clamp(
+                        static_cast<float>(averageAlpha) * bounceAlphaScale,
+                        0.0f,
+                        255.0f
+                    )
+                );
+                const sf::Color segmentColor = colorWithAlpha(currentColor, reflectedAlpha);
+                const sf::Vector2f segment = sub(hit.point, currentOrigin);
+                const float segmentLengthForDraw = length(segment);
+                if (segmentLengthForDraw > 1e-6f)
+                {
+                    const float angleRadians = std::atan2(segment.y, segment.x);
+                    const float angleDegrees = angleRadians * 57.29577951308232f;
+
+                    sf::RectangleShape segmentShape(sf::Vector2f(segmentLengthForDraw, lineThickness));
+                    segmentShape.setFillColor(segmentColor);
+                    segmentShape.setOrigin(sf::Vector2f(0.0f, lineThickness * 0.5f));
+                    segmentShape.setPosition(currentOrigin);
+                    segmentShape.setRotation(sf::degrees(angleDegrees));
+                    raySegments.push_back(segmentShape);
+                }
+                cumulativeDistance += segmentDistance;
 
                 if (bounceIndex == maxReflections)
                 {
@@ -230,22 +275,33 @@ int main()
 
         window.clear(sf::Color(20, 20, 20));
 
-        for (const rt::SegmentWall& wall : scene.walls())
+        for (std::size_t wallIndex = 0; wallIndex < scene.walls().size(); ++wallIndex)
         {
-            const bool isCustomWall = (&wall - &scene.walls()[0]) < static_cast<std::ptrdiff_t>(customWallCount);
+            const rt::SegmentWall& wall = scene.walls()[wallIndex];
+            const bool isCustomWall = wallIndex < customWallCount;
             const sf::Color wallColor = isCustomWall ? Yellow : Blue;
-            sf::VertexArray wallLine(sf::PrimitiveType::Lines, 2);
-            wallLine[0] = sf::Vertex{wall.p1, wallColor};
-            wallLine[1] = sf::Vertex{wall.p2, wallColor};
-            window.draw(wallLine);
+            const sf::Vector2f wallSegment = sub(wall.p2, wall.p1);
+            const float wallLength = length(wallSegment);
+            if (wallLength > 1e-6f)
+            {
+                const float angleRadians = std::atan2(wallSegment.y, wallSegment.x);
+                const float angleDegrees = angleRadians * 57.29577951308232f;
+
+                sf::RectangleShape wallShape(sf::Vector2f(wallLength, lineThickness));
+                wallShape.setFillColor(wallColor);
+                wallShape.setOrigin(sf::Vector2f(0.0f, lineThickness * 0.5f));
+                wallShape.setPosition(wall.p1);
+                wallShape.setRotation(sf::degrees(angleDegrees));
+                window.draw(wallShape);
+            }
         }
 
         for (const rt::CircleObject& circle : scene.circles())
         {
             sf::CircleShape circleShape(circle.radius);
-            circleShape.setFillColor(sf::Color(0, 0, 0, 0));
+            circleShape.setFillColor(Red);
             circleShape.setOutlineColor(Red);
-            circleShape.setOutlineThickness(2.0f);
+            circleShape.setOutlineThickness(0.0f);
             circleShape.setPosition(sf::Vector2f(circle.center.x - circle.radius, circle.center.y - circle.radius));
             window.draw(circleShape);
         }
@@ -253,7 +309,10 @@ int main()
         sf::CircleShape lightShape(4.0f);
         lightShape.setFillColor(White);
         lightShape.setPosition(sf::Vector2f(lightPosition.x - 4.0f, lightPosition.y - 4.0f));
-        window.draw(rayVertices);
+        for (const sf::RectangleShape& raySegmentShape : raySegments)
+        {
+            window.draw(raySegmentShape);
+        }
         window.draw(lightShape);
         window.display();
     }
